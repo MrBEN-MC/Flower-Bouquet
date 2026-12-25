@@ -4,7 +4,7 @@ import {
   SURFACE_CHARS,
   MATRIX_TOKENS,
   FONT_SIZES,
-} from "./themes.js";
+} from "./themes.js?v=5";
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -59,12 +59,9 @@ export function buildSpriteAtlas(themeKey) {
   for (const [role, rgb] of Object.entries(colorMap)) {
     atlas[role] = {};
     const color = rgbStr(rgb);
-    const hasGlow =
-      role === "rim" ||
-      role === "sparkleWarm" ||
-      role === "outer" ||
-      role === "mid" ||
-      role === "stemLight";
+    // Keep inner/mid characters razor-sharp so individual petals stay distinct;
+    // apply subtle glow only to bright petal rims and warm sparkles.
+    const hasGlow = role === "rim" || role === "sparkleWarm";
 
     for (let sIdx = 0; sIdx < FONT_SIZES.length; sIdx++) {
       const fontSize = FONT_SIZES[sIdx];
@@ -81,8 +78,8 @@ export function buildSpriteAtlas(themeKey) {
       sctx.fillStyle = color;
 
       if (hasGlow) {
-        sctx.shadowColor = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${role === "rim" || role === "sparkleWarm" ? 0.75 : 0.45})`;
-        sctx.shadowBlur = fontSize * (role === "rim" || role === "sparkleWarm" ? 0.65 : 0.38);
+        sctx.shadowColor = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.55)`;
+        sctx.shadowBlur = fontSize * 0.42;
       }
 
       const logicalCell = cell / dpr;

@@ -1,4 +1,4 @@
-import { SURFACE_CHARS, MATRIX_TOKENS, LOVE_STREAM } from "./themes.js";
+import { SURFACE_CHARS, MATRIX_TOKENS, LOVE_STREAM } from "./themes.js?v=5";
 
 // Deterministic PRNG so the bouquet structure is consistent across reloads
 function createRng(seed = 20261225) {
@@ -40,8 +40,8 @@ function pickLoveChar(streamIdx, rng, matrixBias = 0.14) {
 }
 
 /**
- * Generates a single 3D layered rose using phyllotaxis spiral petals.
- * Returns an array of point objects with local & world coordinates.
+ * Generates a single 3D layered rose with distinct concentric petal rings
+ * so every individual petal's curved silhouette and bright rim is clearly visible.
  */
 function generateRose(rng, options) {
   const {
@@ -55,93 +55,151 @@ function generateRose(rng, options) {
     roseIndex = 0,
     appearStart = 0,
     appearEnd = 0,
-    petalCount = 34,
+    ringCount = 5,
   } = options;
 
   const points = [];
-  const goldenAngle = 2.39996323; // ~137.5 deg
+  let streamCursor = Math.floor(rng() * LOVE_STREAM.length);
 
-  for (let p = 0; p < petalCount; p++) {
-    const t = p / (petalCount - 1); // 0 (innermost) -> 1 (outermost)
-    const theta = p * goldenAngle;
+  // Concentric rings stepped like a terraced dome from tallest center bud down to wide, larger outer petals
+  const rings = [
+    { count: 5, flare: 0.16, rBase: 4, height: 32, width: 21, curl: 3, yOff: -11, t: 0.05 },
+    { count: 6, flare: 0.42, rBase: 11, height: 34, width: 31, curl: 6, yOff: -6, t: 0.28 },
+    { count: 7, flare: 0.74, rBase: 19, height: 36, width: 42, curl: 11, yOff: 0, t: 0.52 },
+    { count: 8, flare: 1.08, rBase: 27, height: 40, width: 52, curl: 16, yOff: 6, t: 0.76 },
+    { count: 8, flare: 1.38, rBase: 35, height: 42, width: 60, curl: 20, yOff: 12, t: 0.98 },
+  ].slice(0, ringCount);
 
-    // Cupping angle: inner petals point up, outer petals flare out
-    const flare = 0.14 + Math.pow(t, 0.85) * 1.15;
-    const baseRadius = (8 + Math.pow(t, 0.78) * 56) * scale;
-    const petalHeight = (22 + t * 28) * scale;
-    const petalWidth = (14 + t * 34) * scale;
+  for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+    const ring = rings[rIdx];
+    const ringOffset = rIdx * 0.44;
 
-    // Sample denser grid across each petal (u across width, v from base to tip)
-    const uSteps = t < 0.25 ? 7 : t < 0.6 ? 9 : 11;
-    const vSteps = t < 0.25 ? 8 : t < 0.6 ? 10 : 12;
-    let streamCursor = Math.floor(rng() * LOVE_STREAM.length);
+    for (let p = 0; p < ring.count; p++) {
+      const theta = (p / ring.count) * Math.PI * 2 + ringOffset + (rng() - 0.5) * 0.06;
+      const baseRadius = ring.rBase * scale;
+      const petalHeight = ring.height * scale;
+      const petalWidth = ring.width * scale;
+      const flare = ring.flare;
+      const t = ring.t;
 
-    for (let iv = 0; iv < vSteps; iv++) {
-      const v = iv / (vSteps - 1); // 0 = base, 1 = tip
-      for (let iu = 0; iu < uSteps; iu++) {
-        const u = (iu / (uSteps - 1)) * 2 - 1; // -1 to +1
+      // Finer sampling to match smaller, crisper petal characters on larger petals
+      const vSteps = rIdx === 0 ? 8 : rIdx < 3 ? 10 : 12;
+      const uSteps = rIdx === 0 ? 8 : rIdx < 3 ? 11 : 13;
 
-        // Heart/rose petal silhouette width profile
-        const widthProfile = Math.sin(Math.pow(v, 0.62) * Math.PI * 0.92);
-        const localW = u * petalWidth * 0.52 * (0.28 + 0.72 * widthProfile);
+      for (let iv = 0; iv < vSteps; iv++) {
+        const v = iv / (vSteps - 1); // 0 = base, 1 = top lip
+        for (let iu = 0; iu < uSteps; iu++) {
+          const u = (iu / (uSteps - 1)) * 2 - 1; // -1 to +1
 
-        // Cupped curvature + outer rim curl-back
-        const cupDepth = (1 - u * u) * 7.5 * scale * (0.4 + 0.6 * t);
-        const rimCurl = Math.pow(v, 2.6) * (6 + t * 14) * scale;
-        const ruffle = Math.sin(u * 3.1 + p * 0.7) * 2.1 * scale * v * t;
+          // Broad rounded rose-petal fan profile
+          const widthProfile = Math.sin(Math.pow(v, 0.52) * Math.PI * 0.88);
+          const localW = u * petalWidth * 0.54 * (0.28 + 0.72 * widthProfile);
 
-        // Open bloom coordinates
-        const rOut = baseRadius + v * Math.sin(flare) * petalHeight + rimCurl * 0.45;
-        const py = -(v * Math.cos(flare) * petalHeight - rimCurl * 0.25 + ruffle * 0.35) + 14 * scale;
-        const pxLocal = rOut - cupDepth * 0.35;
-        const pzLocal = localW;
+          // Deep cup + curled-back outer lip
+          const cupDepth = (1 - u * u) * 7.2 * scale * (0.35 + 0.65 * t);
+          const rimCurl = Math.pow(v, 3.0) * ring.curl * scale;
+          const arch = (1 - u * u) * 2.4 * scale * v;
 
-        // Closed flower bud coordinates (tighter radius, upright cup, minimal curl)
-        const budFlare = 0.08 + Math.pow(t, 0.9) * 0.22;
-        const budBaseR = (4 + Math.pow(t, 0.85) * 16) * scale;
-        const budR = budBaseR + v * Math.sin(budFlare) * petalHeight * 0.72;
-        const budPy = -(v * Math.cos(budFlare) * petalHeight * 0.95) + 18 * scale;
-        const budPxLocal = budR - cupDepth * 0.15;
-        const budPzLocal = localW * (0.42 + 0.18 * (1 - v));
+          // Open bloom coordinates
+          const rOut = baseRadius + v * Math.sin(flare) * petalHeight + rimCurl * 0.55;
+          const py = -(v * Math.cos(flare) * petalHeight - rimCurl * 0.36 + arch * 0.25) + (12 + ring.yOff) * scale;
+          const pxLocal = rOut - cupDepth * 0.35;
+          const pzLocal = localW;
 
-        // Rotate around rose's Y axis by theta
-        const cosT = Math.cos(theta);
-        const sinT = Math.sin(theta);
-        const rx = pxLocal * cosT - pzLocal * sinT;
-        const rz = pxLocal * sinT + pzLocal * cosT;
+          // Closed flower bud coordinates (tight, upright cup)
+          const budFlare = 0.06 + Math.pow(t, 0.9) * 0.16;
+          const budBaseR = (3 + Math.pow(t, 0.85) * 11) * scale;
+          const budR = budBaseR + v * Math.sin(budFlare) * petalHeight * 0.65;
+          const budPy = -(v * Math.cos(budFlare) * petalHeight * 0.95) + 16 * scale;
+          const budPxLocal = budR - cupDepth * 0.15;
+          const budPzLocal = localW * (0.38 + 0.16 * (1 - v));
 
-        const brx = budPxLocal * cosT - budPzLocal * sinT;
-        const brz = budPxLocal * sinT + budPzLocal * cosT;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          const rx = pxLocal * cosT - pzLocal * sinT;
+          const rz = pxLocal * sinT + pzLocal * cosT;
 
-        // Apply rose tilt
-        const [wx, wy, wz] = rotatePoint(rx, py, rz, tiltX, tiltY, tiltZ);
-        const [bwx, bwy, bwz] = rotatePoint(brx, budPy, brz, tiltX, tiltY, tiltZ);
+          const brx = budPxLocal * cosT - budPzLocal * sinT;
+          const brz = budPxLocal * sinT + budPzLocal * cosT;
 
-        // Determine shading layer with sharp sculpted petal rims
-        let colorRole = "mid";
-        const isRim = v > 0.85 || (v > 0.45 && Math.abs(u) > 0.86);
-        if (t < 0.24) {
-          colorRole = v < 0.42 ? "shadow" : isRim ? "mid" : "core";
-        } else if (t < 0.56) {
-          colorRole = v < 0.24 ? "shadow" : isRim ? "rim" : v < 0.52 ? "core" : "mid";
-        } else {
-          colorRole = v < 0.22 ? "shadow" : isRim ? "rim" : v < 0.5 ? "mid" : "outer";
+          const [wx, wy, wz] = rotatePoint(rx, py, rz, tiltX, tiltY, tiltZ);
+          const [bwx, bwy, bwz] = rotatePoint(brx, budPy, brz, tiltX, tiltY, tiltZ);
+
+          // Crisp bright rim ONLY on the top curled edge; velvety gradient across the face;
+          // dark shadow tucked at the base of each petal for deep 3D tier separation.
+          const isRim = v >= 0.88;
+
+          let colorRole = "mid";
+          if (v < 0.24) {
+            colorRole = "shadow";
+          } else if (isRim) {
+            colorRole = "rim";
+          } else if (rIdx === 0) {
+            colorRole = v < 0.55 ? "core" : "mid";
+          } else if (rIdx === 1) {
+            colorRole = v < 0.45 ? "core" : "mid";
+          } else if (rIdx === 2) {
+            colorRole = v < 0.42 ? "core" : v < 0.74 ? "mid" : "outer";
+          } else {
+            colorRole = v < 0.38 ? "core" : v < 0.72 ? "mid" : "outer";
+          }
+
+          const alphaBase = isRim
+            ? 0.98
+            : v < 0.24
+            ? 0.52
+            : 0.78 + 0.18 * v;
+          // Ultra-fine 2-4px ASCII characters on the petals without changing flower size
+          const sizeBias = (isRim ? 0.36 : 0.3) * (0.88 + 0.12 * scale);
+          const ch = pickLoveChar(streamCursor++, rng, isRim ? 0.06 : 0.1);
+
+          points.push({
+            x: cx + wx,
+            y: cy + wy,
+            z: cz + wz,
+            bx: cx + bwx,
+            by: cy + bwy,
+            bz: cz + bwz,
+            ox: cx,
+            oy: cy,
+            oz: cz,
+            kind: "rose",
+            roseIndex,
+            appearStart,
+            appearEnd,
+            colorRole,
+            char: ch,
+            alpha: Math.min(0.98, alphaBase),
+            sizeBias,
+            phase: rng() * Math.PI * 2,
+          });
         }
+      }
+    }
+  }
 
-        const alphaBase = isRim
-          ? 0.96
-          : 0.62 + 0.34 * (1 - Math.abs(u) * 0.32) * (0.45 + 0.55 * v);
-        const sizeBias = (isRim ? 1.15 : 0.96) * (0.86 + 0.28 * scale);
-
-        const ch = pickLoveChar(streamCursor++, rng, isRim ? 0.12 : 0.14);
-
+  // Dark green sepal calyx collar beneath each rose to frame and separate it from neighbors
+  const sepalCount = 6;
+  for (let s = 0; s < sepalCount; s++) {
+    const sAng = (s / sepalCount) * Math.PI * 2 + 0.25;
+    for (let iv = 0; iv < 5; iv++) {
+      const v = iv / 4;
+      const w = (1 - v) * 8 * scale;
+      for (let iu = -1; iu <= 1; iu++) {
+        const rSep = (14 + v * 32) * scale;
+        const pySep = (14 + v * 12) * scale;
+        const cosT = Math.cos(sAng);
+        const sinT = Math.sin(sAng);
+        const rx = rSep * cosT - iu * w * sinT;
+        const rz = rSep * sinT + iu * w * cosT;
+        const [wx, wy, wz] = rotatePoint(rx, pySep, rz, tiltX, tiltY, tiltZ);
         points.push({
           x: cx + wx,
           y: cy + wy,
           z: cz + wz,
-          bx: cx + bwx,
-          by: cy + bwy,
-          bz: cz + bwz,
+          bx: cx + wx * 0.45,
+          by: cy + wy * 0.45,
+          bz: cz + wz * 0.45,
           ox: cx,
           oy: cy,
           oz: cz,
@@ -149,10 +207,10 @@ function generateRose(rng, options) {
           roseIndex,
           appearStart,
           appearEnd,
-          colorRole,
-          char: ch,
-          alpha: Math.min(0.98, alphaBase),
-          sizeBias,
+          colorRole: "stemDark",
+          char: pickSurfaceChar(rng, 0.35),
+          alpha: 0.86,
+          sizeBias: 0.65 * scale,
           phase: rng() * Math.PI * 2,
         });
       }
@@ -268,8 +326,8 @@ function generateBouquetBody(rng, roseCenters) {
     }
   }
 
-  // 3. Translucent conical/pleated bouquet wrapping (dot-matrix mesh)
-  const wrapRows = 54;
+  // 3. Fuller, richer translucent conical/pleated bouquet wrapping
+  const wrapRows = 72;
   for (let r = 0; r < wrapRows; r++) {
     const tv = r / (wrapRows - 1); // 0 = top rim (-85), 1 = bottom (235)
     const y = -82 + tv * 316;
@@ -278,13 +336,13 @@ function generateBouquetBody(rng, roseCenters) {
     let radius;
     if (y < waistY) {
       const k = (waistY - y) / (waistY - -82);
-      radius = 28 + Math.pow(k, 0.78) * 138;
+      radius = 28 + Math.pow(k, 0.78) * 144;
     } else {
       const k = (y - waistY) / (234 - waistY);
-      radius = 28 + Math.pow(k, 0.9) * 34;
+      radius = 28 + Math.pow(k, 0.9) * 36;
     }
 
-    const cols = Math.floor(24 + radius * 0.28);
+    const cols = Math.floor(38 + radius * 0.42);
     for (let c = 0; c < cols; c++) {
       const theta = (c / cols) * Math.PI * 2 + (r % 2) * 0.08;
       // Pleat folds
@@ -293,10 +351,7 @@ function generateBouquetBody(rng, roseCenters) {
       const x = Math.cos(theta) * rr;
       const z = Math.sin(theta) * rr * 0.82;
 
-      // Leave front top slightly open so roses shine through
-      if (y < -15 && z > 45 && rng() < 0.45) continue;
-
-      const isEdge = tv < 0.08 || Math.abs(pleat) > 5.5;
+      const isEdge = tv < 0.08 || Math.abs(pleat) > 5.0;
       points.push({
         x,
         y,
@@ -305,9 +360,9 @@ function generateBouquetBody(rng, roseCenters) {
         appearStart: 1.1,
         appearEnd: 3.1,
         colorRole: isEdge ? "wrapHi" : "wrapLo",
-        char: pickSurfaceChar(rng, 0.68),
-        alpha: isEdge ? 0.62 : 0.36,
-        sizeBias: isEdge ? 0.86 : 0.72,
+        char: pickSurfaceChar(rng, 0.62),
+        alpha: isEdge ? 0.82 : 0.56,
+        sizeBias: isEdge ? 0.82 : 0.72,
         phase: rng() * Math.PI * 2,
       });
     }
@@ -441,15 +496,19 @@ function generateDriftingPetals(rng, count = 26) {
 export function createBouquetScene() {
   const rng = createRng(20261225);
 
-  // 1 central hero rose (visible from t=0) + 6 surrounding roses blooming t=4..10s
+  // 11 roses well-spaced with dark calyx framing so every bloom is distinct one-by-one
   const roseSpecs = [
-    { cx: 0, cy: -102, cz: 22, scale: 1.08, tiltX: 0.34, tiltY: 0.0, tiltZ: 0.0, appearStart: 0, appearEnd: 0, petalCount: 46 },
-    { cx: -84, cy: -116, cz: -10, scale: 0.86, tiltX: 0.36, tiltY: -0.45, tiltZ: -0.22, appearStart: 3.9, appearEnd: 5.2, petalCount: 38 },
-    { cx: 82, cy: -112, cz: -8, scale: 0.88, tiltX: 0.36, tiltY: 0.45, tiltZ: 0.22, appearStart: 4.8, appearEnd: 6.1, petalCount: 38 },
-    { cx: -48, cy: -158, cz: -28, scale: 0.84, tiltX: 0.22, tiltY: -0.25, tiltZ: -0.14, appearStart: 5.7, appearEnd: 7.0, petalCount: 36 },
-    { cx: 48, cy: -154, cz: -26, scale: 0.84, tiltX: 0.22, tiltY: 0.25, tiltZ: 0.14, appearStart: 6.6, appearEnd: 7.9, petalCount: 36 },
-    { cx: -92, cy: -66, cz: 14, scale: 0.8, tiltX: 0.48, tiltY: -0.52, tiltZ: -0.28, appearStart: 7.5, appearEnd: 8.8, petalCount: 36 },
-    { cx: 90, cy: -64, cz: 16, scale: 0.8, tiltX: 0.48, tiltY: 0.52, tiltZ: 0.28, appearStart: 8.4, appearEnd: 9.8, petalCount: 36 },
+    { cx: 0, cy: -104, cz: 30, scale: 0.94, tiltX: -0.26, tiltY: 0.0, tiltZ: 0.0, appearStart: 0, appearEnd: 0, ringCount: 5 },
+    { cx: -96, cy: -116, cz: 4, scale: 0.76, tiltX: -0.32, tiltY: -0.4, tiltZ: -0.18, appearStart: 3.8, appearEnd: 5.0, ringCount: 5 },
+    { cx: 94, cy: -114, cz: 6, scale: 0.78, tiltX: -0.32, tiltY: 0.4, tiltZ: 0.18, appearStart: 4.4, appearEnd: 5.6, ringCount: 5 },
+    { cx: -54, cy: -172, cz: -22, scale: 0.75, tiltX: -0.18, tiltY: -0.24, tiltZ: -0.1, appearStart: 5.0, appearEnd: 6.2, ringCount: 4 },
+    { cx: 54, cy: -170, cz: -20, scale: 0.75, tiltX: -0.18, tiltY: 0.24, tiltZ: 0.1, appearStart: 5.6, appearEnd: 6.8, ringCount: 4 },
+    { cx: -108, cy: -54, cz: 26, scale: 0.74, tiltX: -0.44, tiltY: -0.48, tiltZ: -0.24, appearStart: 6.2, appearEnd: 7.4, ringCount: 4 },
+    { cx: 106, cy: -52, cz: 28, scale: 0.74, tiltX: -0.44, tiltY: 0.48, tiltZ: 0.24, appearStart: 6.8, appearEnd: 8.0, ringCount: 4 },
+    { cx: 0, cy: -190, cz: -34, scale: 0.72, tiltX: -0.12, tiltY: 0.0, tiltZ: 0.0, appearStart: 7.3, appearEnd: 8.5, ringCount: 4 },
+    { cx: -44, cy: -42, cz: 54, scale: 0.72, tiltX: -0.48, tiltY: -0.22, tiltZ: -0.1, appearStart: 7.8, appearEnd: 9.0, ringCount: 4 },
+    { cx: 46, cy: -40, cz: 54, scale: 0.72, tiltX: -0.48, tiltY: 0.22, tiltZ: 0.1, appearStart: 8.3, appearEnd: 9.4, ringCount: 4 },
+    { cx: 0, cy: -128, cz: -62, scale: 0.72, tiltX: 0.24, tiltY: 3.14, tiltZ: 0.0, appearStart: 8.7, appearEnd: 9.8, ringCount: 4 },
   ];
 
   const allPoints = [];

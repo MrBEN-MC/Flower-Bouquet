@@ -1,6 +1,6 @@
-import { createBouquetScene } from "./geometry.js";
-import { BouquetRenderer } from "./renderer.js";
-import { THEMES } from "./themes.js";
+import { createBouquetScene } from "./geometry.js?v=5";
+import { BouquetRenderer } from "./renderer.js?v=5";
+import { THEMES } from "./themes.js?v=5";
 
 function readConfigFromUrl() {
   const params = new URLSearchParams(window.location.search);
@@ -9,7 +9,7 @@ function readConfigFromUrl() {
     recipientName: "for you Manike ❤️",
     openingText: "Real flowers die. These don't.",
     closingText: "Yours, forever.",
-    theme: theme && THEMES[theme] ? theme : "pink",
+    theme: theme && THEMES[theme] ? theme : "red",
   };
 }
 
@@ -31,12 +31,13 @@ renderer.resize();
 
 window.addEventListener("resize", () => renderer.resize());
 
-// Camera orbit & zoom state
+// Camera orbit & zoom state (higher default viewing angle looking into the roses)
+const DEFAULT_PITCH = -0.34;
 const cameraState = {
   yaw: 0,
-  pitch: 0,
+  pitch: DEFAULT_PITCH,
   targetYaw: 0,
-  targetPitch: 0,
+  targetPitch: DEFAULT_PITCH,
   zoom: 1,
   targetZoom: 1,
 };
@@ -63,8 +64,9 @@ canvas.addEventListener("pointermove", (e) => {
   lastX = e.clientX;
   lastY = e.clientY;
 
-  cameraState.targetYaw = Math.max(-1.1, Math.min(1.1, cameraState.targetYaw + dx * 0.0055));
-  cameraState.targetPitch = Math.max(-0.55, Math.min(0.65, cameraState.targetPitch + dy * 0.0045));
+  // Full 360-degree horizontal rotation + generous vertical tilt
+  cameraState.targetYaw += dx * 0.0055;
+  cameraState.targetPitch = Math.max(-0.85, Math.min(0.65, cameraState.targetPitch + dy * 0.0045));
 });
 
 const stopDrag = () => {
@@ -90,7 +92,7 @@ let startTime = performance.now();
 function replay() {
   startTime = performance.now();
   cameraState.targetYaw = 0;
-  cameraState.targetPitch = 0;
+  cameraState.targetPitch = DEFAULT_PITCH;
   cameraState.targetZoom = 1;
 }
 

@@ -16,11 +16,11 @@ export const THEMES = {
   },
   red: {
     name: "Crimson Rose",
-    shadow: [58, 0, 14],
-    core: [205, 8, 38],
-    mid: [248, 36, 68],
-    outer: [255, 98, 122],
-    rim: [255, 205, 214],
+    shadow: [42, 0, 8],
+    core: [195, 6, 32],
+    mid: [242, 32, 62],
+    outer: [255, 88, 114],
+    rim: [255, 212, 222],
     aura: [245, 24, 60],
     petalBg: [148, 10, 30],
     wrapHi: [212, 218, 228],
@@ -59,5 +59,5 @@ export const LOVE_STREAM =
 
 export const SURFACE_CHARS = "abcdefghijklmnopqrstuvwxyz♥".split("");
 export const MATRIX_TOKENS = [".", ":", "*", "+"];
-export const FONT_SIZES = [7, 8, 9, 10, 11, 13, 15, 18, 22];
+export const FONT_SIZES = [2, 3, 4, 5, 6, 8, 10, 13, 16, 20];
 export const ALPHA_LEVELS = [0.18, 0.34, 0.52, 0.72, 0.86, 0.98];
